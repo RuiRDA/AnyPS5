@@ -83,6 +83,7 @@
  */
 
 #include "prx/libSceNKWebKit/include/VaryingRequestHeadersExports.hpp"
+#include "prx/libc/include/General.hpp"
 #include "prx/libSceNKWebKit/include/HttpHeaderMapExports.hpp"
 #include "prx/libSceNKWebKit/include/ResourceResponseExports.hpp"
 #include "prx/libSceNKWebKit/include/WtfExports.hpp"
@@ -187,29 +188,30 @@ String RequestHeaderField(const LegacyResourceRequestBase& request, const String
     return _ZNK7WebCore13HTTPHeaderMap3getERKN3WTF6StringE(reinterpret_cast<const HTTPHeaderMap*>(&request.httpHeaderFields), name);
 }
 
-String HeaderValueForVary(const LegacyCookieJar* cookieJar, const LegacyResourceRequestBase& request, const String& headerName) {
-    if (Equals(headerName, "Cookie")) return CookieRequestHeaderFieldValue(cookieJar, request);
+template<typename GetCookie>
+String HeaderValueForVary(const LegacyResourceRequestBase& request, const String& headerName, const GetCookie& getCookie) {
+    if (Equals(headerName, "Cookie")) return getCookie(request);
     return RequestHeaderField(request, headerName);
 }
 
-}  // namespace
-
-extern "C" Vector<LegacyVaryingRequestHeader> APS5_VABI _ZN7WebCore28collectVaryingRequestHeadersEPKNS_9CookieJarERKNS_15ResourceRequestERKNS_16ResourceResponseE(
-    const LegacyCookieJar* cookieJar, const LegacyResourceRequestBase* request, const ResourceResponseBase* response) {
+template<typename GetCookie>
+Vector<LegacyVaryingRequestHeader> CollectVaryingRequestHeaders(
+    const LegacyResourceRequestBase* request, const ResourceResponseBase* response, const GetCookie& getCookie) {
     if (!request) throw std::invalid_argument("null WebCore::ResourceRequest");
     const String varyValue = _ZNK7WebCore20ResourceResponseBase15httpHeaderFieldENS_14HTTPHeaderNameE(response, HTTPHeaderName::Vary);
     const Vector<String> varyingHeaderNames = _ZNK3WTF6String5splitEDs(&varyValue, u',');
     Vector<LegacyVaryingRequestHeader> varyingRequestHeaders(varyingHeaderNames.size);
     for (unsigned index = 0; index < varyingHeaderNames.size; ++index) {
         const String headerName = StripWhiteSpace(varyingHeaderNames.buffer[index]);
-        const String headerValue = HeaderValueForVary(cookieJar, *request, headerName);
+        const String headerValue = HeaderValueForVary(*request, headerName, getCookie);
         varyingRequestHeaders.append(LegacyVaryingRequestHeader{headerName, headerValue});
     }
     return varyingRequestHeaders;
 }
 
-extern "C" bool APS5_VABI _ZN7WebCore27verifyVaryingRequestHeadersEPKNS_9CookieJarERKN3WTF6VectorISt4pairINS3_6StringES6_ELm0ENS3_15CrashOnOverflowELm16ENS3_10FastMallocEEERKNS_15ResourceRequestE(
-    const LegacyCookieJar* cookieJar, const Vector<LegacyVaryingRequestHeader>* varyingRequestHeaders, const LegacyResourceRequestBase* request) {
+template<typename GetCookie>
+bool VerifyVaryingRequestHeaders(
+    const Vector<LegacyVaryingRequestHeader>* varyingRequestHeaders, const LegacyResourceRequestBase* request, const GetCookie& getCookie) {
     if (!varyingRequestHeaders) throw std::invalid_argument("null WTF::Vector of varying request headers");
     if (!request) throw std::invalid_argument("null WebCore::ResourceRequest");
     if (varyingRequestHeaders->size > varyingRequestHeaders->capacity) throw std::invalid_argument("invalid WTF::Vector size of varying request headers");
@@ -217,10 +219,42 @@ extern "C" bool APS5_VABI _ZN7WebCore27verifyVaryingRequestHeadersEPKNS_9CookieJ
     for (unsigned index = 0; index < varyingRequestHeaders->size; ++index) {
         const LegacyVaryingRequestHeader& header = varyingRequestHeaders->buffer[index];
         if (Equals(header.name, "*")) return false;
-        const String headerValue = HeaderValueForVary(cookieJar, *request, header.name);
+        const String headerValue = HeaderValueForVary(*request, header.name, getCookie);
         if (!_ZN3WTF5equalEPKNS_10StringImplES2_(headerValue.impl, header.value.impl)) return false;
     }
     return true;
+}
+
+}  // namespace
+
+extern "C" Vector<LegacyVaryingRequestHeader> APS5_VABI _ZN7WebCore28collectVaryingRequestHeadersEPKNS_9CookieJarERKNS_15ResourceRequestERKNS_16ResourceResponseE(
+    const LegacyCookieJar* cookieJar, const LegacyResourceRequestBase* request, const ResourceResponseBase* response) {
+    return CollectVaryingRequestHeaders(request, response, [cookieJar](const LegacyResourceRequestBase& request) {
+        return CookieRequestHeaderFieldValue(cookieJar, request);
+    });
+}
+
+extern "C" bool APS5_VABI _ZN7WebCore27verifyVaryingRequestHeadersEPKNS_9CookieJarERKN3WTF6VectorISt4pairINS3_6StringES6_ELm0ENS3_15CrashOnOverflowELm16ENS3_10FastMallocEEERKNS_15ResourceRequestE(
+    const LegacyCookieJar* cookieJar, const Vector<LegacyVaryingRequestHeader>* varyingRequestHeaders, const LegacyResourceRequestBase* request) {
+    return VerifyVaryingRequestHeaders(varyingRequestHeaders, request, [cookieJar](const LegacyResourceRequestBase& request) {
+        return CookieRequestHeaderFieldValue(cookieJar, request);
+    });
+}
+
+extern "C" Vector<LegacyVaryingRequestHeader> APS5_VABI _ZN7WebCore28collectVaryingRequestHeadersEPNS_21NetworkStorageSessionERKNS_15ResourceRequestERKNS_16ResourceResponseE(
+    WebCore::NetworkStorageSession* session, const LegacyResourceRequestBase* request, const ResourceResponseBase* response) {
+    if (!session) return {};
+    return CollectVaryingRequestHeaders(request, response, [](const LegacyResourceRequestBase&) -> String {
+        NotImplemented_nid_no_patch("WebCore::collectVaryingRequestHeaders: NetworkStorageSession cookies");
+    });
+}
+
+extern "C" bool APS5_VABI _ZN7WebCore27verifyVaryingRequestHeadersEPNS_21NetworkStorageSessionERKN3WTF6VectorISt4pairINS2_6StringES5_ELm0ENS2_15CrashOnOverflowELm16ENS2_10FastMallocEEERKNS_15ResourceRequestE(
+    WebCore::NetworkStorageSession* session, const Vector<LegacyVaryingRequestHeader>* varyingRequestHeaders, const LegacyResourceRequestBase* request) {
+    if (!session) return false;
+    return VerifyVaryingRequestHeaders(varyingRequestHeaders, request, [](const LegacyResourceRequestBase&) -> String {
+        NotImplemented_nid_no_patch("WebCore::verifyVaryingRequestHeaders: NetworkStorageSession cookies");
+    });
 }
 
 extern "C" LegacySameSiteInfo APS5_VABI _ZN7WebCore12SameSiteInfo6createERKNS_15ResourceRequestE(const LegacyResourceRequestBase* request) {

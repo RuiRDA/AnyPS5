@@ -6,7 +6,21 @@
 #include "prx/libSceNKWebKit/src/ResourceResponseAbi.hpp"
 #include "prx/libSceNKWebKit/src/WtfVector.hpp"
 
+namespace WebCore {
+
+struct NetworkStorageSession;
+
+} // namespace WebCore
+
 extern "C" {
+
+NKWebKit::WtfAbi::Vector<NKWebKit::WebCoreAbi::LegacyVaryingRequestHeader> APS5_VABI _ZN7WebCore28collectVaryingRequestHeadersEPNS_21NetworkStorageSessionERKNS_15ResourceRequestERKNS_16ResourceResponseE(
+    WebCore::NetworkStorageSession* session, const NKWebKit::WebCoreAbi::LegacyResourceRequestBase* request,
+    const NKWebKit::WebCoreAbi::ResourceResponseBase* response);
+bool APS5_VABI _ZN7WebCore27verifyVaryingRequestHeadersEPNS_21NetworkStorageSessionERKN3WTF6VectorISt4pairINS2_6StringES5_ELm0ENS2_15CrashOnOverflowELm16ENS2_10FastMallocEEERKNS_15ResourceRequestE(
+    WebCore::NetworkStorageSession* session, const NKWebKit::WtfAbi::Vector<NKWebKit::WebCoreAbi::LegacyVaryingRequestHeader>* headers,
+    const NKWebKit::WebCoreAbi::LegacyResourceRequestBase* request);
+
 
 NKWebKit::WtfAbi::Vector<NKWebKit::WebCoreAbi::LegacyVaryingRequestHeader> APS5_VABI _ZN7WebCore28collectVaryingRequestHeadersEPKNS_9CookieJarERKNS_15ResourceRequestERKNS_16ResourceResponseE(
     const NKWebKit::WebCoreAbi::LegacyCookieJar* cookieJar, const NKWebKit::WebCoreAbi::LegacyResourceRequestBase* request,

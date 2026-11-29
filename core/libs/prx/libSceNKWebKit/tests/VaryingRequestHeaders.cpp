@@ -435,8 +435,46 @@ static void TestSameSiteInfo() {
     Require(Throws([] { _ZN7WebCore12SameSiteInfo6createERKNS_15ResourceRequestE(nullptr); }));
 }
 
+static void TestNetworkStorageSession() {
+    constexpr auto collect = &_ZN7WebCore28collectVaryingRequestHeadersEPNS_21NetworkStorageSessionERKNS_15ResourceRequestERKNS_16ResourceResponseE;
+    constexpr auto verify = &_ZN7WebCore27verifyVaryingRequestHeadersEPNS_21NetworkStorageSessionERKN3WTF6VectorISt4pairINS2_6StringES5_ELm0ENS2_15CrashOnOverflowELm16ENS2_10FastMallocEEERKNS_15ResourceRequestE;
+
+    std::uint64_t sessionStorage = 0;
+    auto* session = reinterpret_cast<WebCore::NetworkStorageSession*>(&sessionStorage);
+    Request request;
+    request.Set("Accept", "text/html").Set("X-Custom", "one");
+    Response response("Accept, X-Custom");
+    const auto absent = collect(nullptr, &request.base, response.Base());
+    Require(absent.size == 0 && !verify(nullptr, &absent, &request.base));
+
+    const auto headers = collect(session, &request.base, response.Base());
+    Require(headers.size == 2);
+    Require(Contents(headers.buffer[0].name.impl) == "Accept");
+    Require(Contents(headers.buffer[0].value.impl) == "text/html");
+    Require(Contents(headers.buffer[1].name.impl) == "X-Custom");
+    Require(Contents(headers.buffer[1].value.impl) == "one");
+    Require(verify(session, &headers, &request.base));
+    Request different;
+    different.Set("Accept", "text/html").Set("X-Custom", "two");
+    Require(!verify(session, &headers, &different.base));
+
+    Response wildcard("*");
+    const auto wildcardHeaders = collect(session, &request.base, wildcard.Base());
+    Require(wildcardHeaders.size == 1 && !verify(session, &wildcardHeaders, &request.base));
+
+    Response cookie("Cookie");
+    bool cookieUnimplemented = false;
+    try {
+        collect(session, &request.base, cookie.Base());
+    } catch (const std::runtime_error& error) {
+        cookieUnimplemented = std::string_view(error.what()).find("NetworkStorageSession cookies") != std::string_view::npos;
+    }
+    Require(cookieUnimplemented);
+}
+
 int main() {
     TestSameSiteInfo();
+    TestNetworkStorageSession();
     TestVerify();
     TestNames();
     TestStrings();
