@@ -535,10 +535,6 @@ int APS5_VABI _ZN7WebCore24RotateTransformOperationC1EddddNS_18TransformOperatio
     NotImplemented_nid_no_patch(__func__);
 }
 
-int APS5_VABI _ZN7WebCore11MediaSampleD0Ev() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
 int APS5_VABI libSceNKWebKitLegacyUnknown_2xwKcxPCnpA_nid_no_patch() {
     NotImplemented_nid_no_patch(__func__);
 }
@@ -607,10 +603,6 @@ int APS5_VABI _ZN7WebCore18TextureMapperLayer20paintSelfAndChildrenERKNS_25Textu
 }
 
 int APS5_VABI _ZNK7WebCore19MediaQueryEvaluator8evaluateERKNS_13MediaQuerySetEPNS_24MediaQueryDynamicResultsENS0_4ModeE() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
-int APS5_VABI _ZN7WebCore11MediaSampleC2Ev() {
     NotImplemented_nid_no_patch(__func__);
 }
 
@@ -4362,10 +4354,6 @@ int APS5_VABI libSceNKWebKitLegacyUnknown_YFxsVHTIE7U_nid_no_patch() {
 }
 APS5_EXPORT("YFxsVHTIE7U", libSceNKWebKitLegacyUnknown_YFxsVHTIE7U_nid_no_patch);
 
-int APS5_VABI _ZN7WebCore11MediaSampleD2Ev() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
 int APS5_VABI _ZN7WebCore11DisplayList8SetStateD2Ev() {
     NotImplemented_nid_no_patch(__func__);
 }
@@ -4375,10 +4363,6 @@ int APS5_VABI _ZN7WebCore4FontC1ERKNS_16FontPlatformDataENS0_6OriginENS0_12Inter
 }
 
 int APS5_VABI _ZN7WebCore19HTMLTextAreaElement8setValueERKN3WTF6StringE() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
-int APS5_VABI _ZNK7WebCore11MediaSample16getRGBAImageDataEv() {
     NotImplemented_nid_no_patch(__func__);
 }
 
@@ -5922,10 +5906,6 @@ int APS5_VABI _ZN7WebCore9FrameView16setPaintBehaviorEN3WTF9OptionSetINS_13Paint
     NotImplemented_nid_no_patch(__func__);
 }
 
-int APS5_VABI _ZNK7WebCore11MediaSample16videoPixelFormatEv() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
 int APS5_VABI _ZN7WebCore17NowPlayingManager17setNowPlayingInfoERNS0_6ClientEONS_14NowPlayingInfoE() {
     NotImplemented_nid_no_patch(__func__);
 }
@@ -6638,10 +6618,6 @@ int APS5_VABI _ZN7WebCore11DisplayList8FillPathC1ERKNS_4PathE() {
     NotImplemented_nid_no_patch(__func__);
 }
 
-int APS5_VABI _ZNK7WebCore11MediaSample13videoRotationEv() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
 int APS5_VABI _ZNK7WebCore6Length21nonNanCalculatedValueEi() {
     NotImplemented_nid_no_patch(__func__);
 }
@@ -6695,10 +6671,6 @@ int APS5_VABI _ZNK7Nicosia10Animations25hasActiveAnimationsOfTypeEN7WebCore18Ani
 }
 
 int APS5_VABI _ZN7WebCore20UserGestureIndicatorC2EN3WTF6RefPtrINS_16UserGestureTokenENS1_13DumbPtrTraitsIS3_EEEENS3_12GestureScopeENS3_21IsPropagatedFromFetchE() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
-int APS5_VABI _ZN7WebCore11MediaSampleD1Ev() {
     NotImplemented_nid_no_patch(__func__);
 }
 
@@ -7245,10 +7217,6 @@ int APS5_VABI _ZN7WebCore23AuthenticationChallengeC1ERKS0_() {
 }
 
 int APS5_VABI _ZN7WebCore8Settings23setDefaultFixedFontSizeEi() {
-    NotImplemented_nid_no_patch(__func__);
-}
-
-int APS5_VABI _ZNK7WebCore11MediaSample13videoMirroredEv() {
     NotImplemented_nid_no_patch(__func__);
 }
 
