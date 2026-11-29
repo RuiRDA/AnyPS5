@@ -140,6 +140,7 @@
 #include "prx/libSceNKWebKit/include/ProtectionSpaceCompareExports.hpp"
 #include "prx/libSceNKWebKit/include/ScrollingConstraintsExports.hpp"
 #include "prx/libSceNKWebKit/include/WebCoreCookieExports.hpp"
+#include "prx/libSceNKWebKit/include/IsoBoxParsingExports.hpp"
 #include "prx/libSceNKWebKit/include/BmallocIsoHeapExports.hpp"
 #include "prx/libSceNKWebKit/include/GraphemeClusterExports.hpp"
 #include "prx/libSceNKWebKit/include/YarrRegularExpressionExports.hpp"
