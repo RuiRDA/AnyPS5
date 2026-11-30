@@ -237,12 +237,18 @@ private:
     std::size_t m_size { 0 };
 };
 
-int GetUnencodableReplacement(char32_t codePoint, UnencodableHandling handling, std::array<char, 32>& replacement) {
+enum class CodecHandling { QuestionMarks, Entities, URLEncodedEntities };
+
+int GetUnencodableReplacement(char32_t codePoint, CodecHandling handling, std::array<char, 32>& replacement) {
     if (codePoint >= 0xD800 && codePoint <= 0xDFFF) codePoint = replacementCharacter;
     switch (handling) {
-    case UnencodableHandling::Entities:
+    case CodecHandling::QuestionMarks:
+        replacement[0] = '?';
+        replacement[1] = 0;
+        return 1;
+    case CodecHandling::Entities:
         return std::snprintf(replacement.data(), replacement.size(), "&#%u;", static_cast<unsigned>(codePoint));
-    case UnencodableHandling::URLEncodedEntities:
+    case CodecHandling::URLEncodedEntities:
         return std::snprintf(replacement.data(), replacement.size(), "%%26%%23%u%%3B", static_cast<unsigned>(codePoint));
     }
     replacement.data()[0] = 0;
@@ -278,11 +284,14 @@ void UrlEncodedEntityUnencodableHandler(char32_t codePoint, BytesVector& result)
     result.Append('B');
 }
 
-void Unencodable(char32_t codePoint, UnencodableHandling handling, BytesVector& result) {
+void Unencodable(char32_t codePoint, CodecHandling handling, BytesVector& result) {
     switch (handling) {
-    case UnencodableHandling::Entities:
+    case CodecHandling::QuestionMarks:
+        result.Append('?');
+        return;
+    case CodecHandling::Entities:
         return EntityUnencodableHandler(codePoint, result);
-    case UnencodableHandling::URLEncodedEntities:
+    case CodecHandling::URLEncodedEntities:
         return UrlEncodedEntityUnencodableHandler(codePoint, result);
     }
     return EntityUnencodableHandler(codePoint, result);
@@ -329,7 +338,7 @@ String DecodeLatin1(const char* bytes, std::size_t length) {
     return MakeString(buffer);
 }
 
-Vector<std::uint8_t> EncodeComplexWindowsLatin1(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeComplexWindowsLatin1(StringView string, CodecHandling handling) {
     Validate(string);
     BytesVector result;
     for (CodePointRange points(string); !points.AtEnd(); points.Advance()) {
@@ -355,7 +364,7 @@ Vector<std::uint8_t> EncodeComplexWindowsLatin1(StringView string, UnencodableHa
     return result.Take();
 }
 
-Vector<std::uint8_t> EncodeLatin1(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeLatin1(StringView string, CodecHandling handling) {
     Validate(string);
     {
         BytesVector result(string.length);
@@ -547,15 +556,19 @@ Vector<std::uint8_t> EncodeUTF8(StringView string) {
     return bytes.Take();
 }
 
-String DecodeUTF16(const std::uint8_t* bytes, std::size_t length, bool flush, bool littleEndian, bool& sawError) {
-    const auto* p = bytes;
-    const auto* const end = p + length;
-    const auto* const endMinusOneOrNull = end ? end - 1 : nullptr;
-
-    Builder result;
-    bool shouldStripByteOrderMark = false;
+struct UTF16State {
+    bool stripMark{};
     std::optional<std::uint8_t> leadByte;
     std::optional<char16_t> leadSurrogate;
+};
+
+String DecodeUTF16(UTF16State& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool littleEndian, bool& sawError) {
+    const auto* p = bytes;
+    const auto* const end = p + length;
+
+
+    Builder result;
+    auto& [shouldStripByteOrderMark, leadByte, leadSurrogate] = state;
 
     auto processCodeUnit = [&](char16_t codeUnit) {
         if (std::exchange(shouldStripByteOrderMark, false) && codeUnit == 0xFEFF) return;
@@ -594,18 +607,18 @@ String DecodeUTF16(const std::uint8_t* bytes, std::size_t length, bool flush, bo
     }
 
     if (littleEndian) {
-        while (p < endMinusOneOrNull) {
+        while (end - p >= 2) {
             processBytesLE(p[0], p[1]);
             p += 2;
         }
     } else {
-        while (p < endMinusOneOrNull) {
+        while (end - p >= 2) {
             processBytesBE(p[0], p[1]);
             p += 2;
         }
     }
 
-    if (p && p == endMinusOneOrNull) leadByte = p[0];
+    if (p < end) leadByte = p[0];
 
     if (flush) {
         shouldStripByteOrderMark = false;
@@ -647,7 +660,7 @@ String DecodeUserDefined(const char* bytes, std::size_t length) {
     return result.ToString();
 }
 
-Vector<std::uint8_t> EncodeComplexUserDefined(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeComplexUserDefined(StringView string, CodecHandling handling) {
     Validate(string);
     BytesVector result;
     for (CodePointRange points(string); !points.AtEnd(); points.Advance()) {
@@ -663,7 +676,7 @@ Vector<std::uint8_t> EncodeComplexUserDefined(StringView string, UnencodableHand
     return result.Take();
 }
 
-Vector<std::uint8_t> EncodeUserDefined(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeUserDefined(StringView string, CodecHandling handling) {
     Validate(string);
     {
         BytesVector result(string.length);
@@ -893,7 +906,7 @@ String DecodeSingleByte(SingleByteEncoding encoding, const std::uint8_t* bytes, 
     return result.ToString();
 }
 
-Vector<std::uint8_t> EncodeSingleByte(SingleByteEncoding encoding, StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeSingleByte(SingleByteEncoding encoding, StringView string, CodecHandling handling) {
     Validate(string);
     std::size_t size;
     const auto* table = SingleByteEncodeTableFor(encoding, size);
@@ -1032,8 +1045,7 @@ void DecodeCommonInto(CJKState& state, Builder& result, const std::uint8_t* byte
     }
 }
 
-String DecodeEUCJP(const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
-    CJKState state;
+String DecodeEUCJP(CJKState& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     Builder result;
     auto parser = [&](std::uint8_t byte, Builder& builder) -> SawError {
         if (std::uint8_t lead = std::exchange(state.lead, 0x00)) {
@@ -1072,8 +1084,7 @@ String DecodeEUCJP(const std::uint8_t* bytes, std::size_t length, bool flush, bo
     return result.ToString();
 }
 
-String DecodeISO2022JP(const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
-    CJKState state;
+String DecodeISO2022JP(CJKState& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     auto byteParser = [&](std::uint8_t byte, Builder& result) -> SawError {
         switch (state.iso2022JPDecoderState) {
         case ISO2022JPDecoderState::ASCII:
@@ -1255,8 +1266,7 @@ String DecodeISO2022JP(const std::uint8_t* bytes, std::size_t length, bool flush
     return result.ToString();
 }
 
-String DecodeShiftJIS(const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
-    CJKState state;
+String DecodeShiftJIS(CJKState& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     Builder result;
     auto parser = [&](std::uint8_t byte, Builder& builder) -> SawError {
         if (std::uint8_t lead = std::exchange(state.lead, 0x00)) {
@@ -1294,8 +1304,7 @@ String DecodeShiftJIS(const std::uint8_t* bytes, std::size_t length, bool flush,
     return result.ToString();
 }
 
-String DecodeEUCKR(const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
-    CJKState state;
+String DecodeEUCKR(CJKState& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     Builder result;
     auto parser = [&](std::uint8_t byte, Builder& builder) -> SawError {
         if (std::uint8_t lead = std::exchange(state.lead, 0x00)) {
@@ -1322,8 +1331,7 @@ String DecodeEUCKR(const std::uint8_t* bytes, std::size_t length, bool flush, bo
     return result.ToString();
 }
 
-String DecodeBig5(const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
-    CJKState state;
+String DecodeBig5(CJKState& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     Builder result;
     auto parser = [&](std::uint8_t byte, Builder& builder) -> SawError {
         if (std::uint8_t lead = std::exchange(state.lead, 0x00)) {
@@ -1464,8 +1472,7 @@ std::optional<char32_t> gb18030_2022_Decode(std::uint8_t first, std::uint8_t sec
     return std::nullopt;
 }
 
-String DecodeGB18030(const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
-    CJKState state;
+String DecodeGB18030(CJKState& state, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     Builder result;
     std::function<SawError(std::uint8_t, Builder&)> parseByte = [&](std::uint8_t byte, Builder& builder) -> SawError {
         if (state.gb18030Third) {
@@ -1556,7 +1563,7 @@ String DecodeGB18030(const std::uint8_t* bytes, std::size_t length, bool flush, 
 
 enum class IsGBK : bool { No, Yes };
 
-Vector<std::uint8_t> GbEncodeShared(StringView string, UnencodableHandling handling, IsGBK isGBK) {
+Vector<std::uint8_t> GbEncodeShared(StringView string, CodecHandling handling, IsGBK isGBK) {
     Validate(string);
     BytesVector result;
     result.ReserveInitialCapacity(string.length);
@@ -1612,7 +1619,7 @@ Vector<std::uint8_t> GbEncodeShared(StringView string, UnencodableHandling handl
     return result.Take();
 }
 
-Vector<std::uint8_t> EucJPEncode(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EucJPEncode(StringView string, CodecHandling handling) {
     Validate(string);
     BytesVector result;
     result.ReserveInitialCapacity(string.length);
@@ -1648,7 +1655,7 @@ Vector<std::uint8_t> EucJPEncode(StringView string, UnencodableHandling handling
     return result.Take();
 }
 
-Vector<std::uint8_t> Iso2022JPEncode(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> Iso2022JPEncode(StringView string, CodecHandling handling) {
     Validate(string);
     enum class State : std::uint8_t { ASCII, Roman, Jis0208 };
     State state { State::ASCII };
@@ -1741,7 +1748,7 @@ Vector<std::uint8_t> Iso2022JPEncode(StringView string, UnencodableHandling hand
     return result.Take();
 }
 
-Vector<std::uint8_t> ShiftJISEncode(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> ShiftJISEncode(StringView string, CodecHandling handling) {
     Validate(string);
     BytesVector result;
     result.ReserveInitialCapacity(string.length);
@@ -1786,7 +1793,7 @@ Vector<std::uint8_t> ShiftJISEncode(StringView string, UnencodableHandling handl
     return result.Take();
 }
 
-Vector<std::uint8_t> EucKREncode(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EucKREncode(StringView string, CodecHandling handling) {
     Validate(string);
     BytesVector result;
     result.ReserveInitialCapacity(string.length);
@@ -1808,7 +1815,7 @@ Vector<std::uint8_t> EucKREncode(StringView string, UnencodableHandling handling
     return result.Take();
 }
 
-Vector<std::uint8_t> Big5Encode(StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> Big5Encode(StringView string, CodecHandling handling) {
     Validate(string);
     BytesVector result;
     result.ReserveInitialCapacity(string.length);
@@ -1842,26 +1849,26 @@ Vector<std::uint8_t> Big5Encode(StringView string, UnencodableHandling handling)
     return result.Take();
 }
 
-String DecodeCJK(CJKEncoding encoding, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
+String DecodeCJK(CJKState& state, CJKEncoding encoding, const std::uint8_t* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
     switch (encoding) {
     case CJKEncoding::EUC_JP:
-        return DecodeEUCJP(bytes, length, flush, stopOnError, sawError);
+        return DecodeEUCJP(state, bytes, length, flush, stopOnError, sawError);
     case CJKEncoding::Shift_JIS:
-        return DecodeShiftJIS(bytes, length, flush, stopOnError, sawError);
+        return DecodeShiftJIS(state, bytes, length, flush, stopOnError, sawError);
     case CJKEncoding::ISO2022JP:
-        return DecodeISO2022JP(bytes, length, flush, stopOnError, sawError);
+        return DecodeISO2022JP(state, bytes, length, flush, stopOnError, sawError);
     case CJKEncoding::EUC_KR:
-        return DecodeEUCKR(bytes, length, flush, stopOnError, sawError);
+        return DecodeEUCKR(state, bytes, length, flush, stopOnError, sawError);
     case CJKEncoding::Big5:
-        return DecodeBig5(bytes, length, flush, stopOnError, sawError);
+        return DecodeBig5(state, bytes, length, flush, stopOnError, sawError);
     case CJKEncoding::GBK:
     case CJKEncoding::GB18030:
-        return DecodeGB18030(bytes, length, flush, stopOnError, sawError);
+        return DecodeGB18030(state, bytes, length, flush, stopOnError, sawError);
     }
     throw std::logic_error("unknown CJK text encoding");
 }
 
-Vector<std::uint8_t> EncodeCJK(CJKEncoding encoding, StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeCJK(CJKEncoding encoding, StringView string, CodecHandling handling) {
     switch (encoding) {
     case CJKEncoding::EUC_JP:
         return EucJPEncode(string, handling);
@@ -2218,15 +2225,18 @@ void ConstructTextEncoding(TextEncoding& self, const String* name) {
 }
 
 String DecodeWithCodec(const CodecSpec& codec, const char* bytes, std::size_t length, bool stopOnError, bool& sawError) {
+    UTF16State utf16;
+    CJKState cjk;
+    if (!bytes) bytes = "";
     switch (codec.kind) {
     case CodecKind::Latin1:
         return DecodeLatin1(bytes, length);
     case CodecKind::UTF8:
         return DecodeUTF8(reinterpret_cast<const std::uint8_t*>(bytes), length, stopOnError, sawError);
     case CodecKind::UTF16LE:
-        return DecodeUTF16(reinterpret_cast<const std::uint8_t*>(bytes), length, true, true, sawError);
+        return DecodeUTF16(utf16, reinterpret_cast<const std::uint8_t*>(bytes), length, true, true, sawError);
     case CodecKind::UTF16BE:
-        return DecodeUTF16(reinterpret_cast<const std::uint8_t*>(bytes), length, true, false, sawError);
+        return DecodeUTF16(utf16, reinterpret_cast<const std::uint8_t*>(bytes), length, true, false, sawError);
     case CodecKind::UserDefined:
         return DecodeUserDefined(bytes, length);
     case CodecKind::Replacement:
@@ -2234,14 +2244,14 @@ String DecodeWithCodec(const CodecSpec& codec, const char* bytes, std::size_t le
     case CodecKind::SingleByte:
         return DecodeSingleByte(static_cast<SingleByteEncoding>(codec.encoding), reinterpret_cast<const std::uint8_t*>(bytes), length, stopOnError, sawError);
     case CodecKind::CJK:
-        return DecodeCJK(static_cast<CJKEncoding>(codec.encoding), reinterpret_cast<const std::uint8_t*>(bytes), length, true, stopOnError, sawError);
+        return DecodeCJK(cjk, static_cast<CJKEncoding>(codec.encoding), reinterpret_cast<const std::uint8_t*>(bytes), length, true, stopOnError, sawError);
     case CodecKind::ICU:
         break;
     }
     throw std::logic_error("unreachable text codec kind");
 }
 
-Vector<std::uint8_t> EncodeWithCodec(const CodecSpec& codec, StringView string, UnencodableHandling handling) {
+Vector<std::uint8_t> EncodeWithCodec(const CodecSpec& codec, StringView string, CodecHandling handling) {
     switch (codec.kind) {
     case CodecKind::Latin1:
         return EncodeLatin1(string, handling);
@@ -2264,15 +2274,106 @@ Vector<std::uint8_t> EncodeWithCodec(const CodecSpec& codec, StringView string, 
     throw std::logic_error("unreachable text codec kind");
 }
 
+class StreamingTextCodec {
+public:
+    explicit StreamingTextCodec(CodecSpec codec) : spec(codec) {}
+    virtual APS5_VABI ~StreamingTextCodec() = default;
+    static void* operator new(std::size_t size) { return _ZN3WTF10fastMallocEm(size); }
+    static void operator delete(void* value) { _ZN3WTF8fastFreeEPv(value); }
+
+    virtual void APS5_VABI stripByteOrderMark() {
+        utf16.stripMark = true;
+        stripUTF8Mark = true;
+    }
+
+    virtual String APS5_VABI decode(const char* bytes, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
+        if (!bytes && length) throw std::invalid_argument("null codec input");
+        if (!bytes) bytes = "";
+        const auto* data = reinterpret_cast<const std::uint8_t*>(bytes);
+        switch (spec.kind) {
+        case CodecKind::UTF8:
+            return decodeUTF8Stream(data, length, flush, stopOnError, sawError);
+        case CodecKind::UTF16LE:
+        case CodecKind::UTF16BE:
+            return DecodeUTF16(utf16, data, length, flush, spec.kind == CodecKind::UTF16LE, sawError);
+        case CodecKind::CJK:
+            return DecodeCJK(cjk, static_cast<CJKEncoding>(spec.encoding), data, length, flush, stopOnError, sawError);
+        case CodecKind::Replacement:
+            if (std::exchange(sentReplacement, true)) {
+                sawError = true;
+                return MakeString({});
+            }
+            return DecodeReplacement(sawError);
+        default:
+            return DecodeWithCodec(spec, bytes, length, stopOnError, sawError);
+        }
+    }
+
+    virtual Vector<std::uint8_t> APS5_VABI encode(StringView text, CodecHandling handling) const {
+        return EncodeWithCodec(spec, text, handling);
+    }
+
+private:
+    String decodeUTF8Stream(const std::uint8_t* data, std::size_t length, bool flush, bool stopOnError, bool& sawError) {
+        std::u16string output;
+        while (pendingSize || length) {
+            if (!pendingSize) {
+                pending[0] = *data++;
+                --length;
+                pendingSize = 1;
+            }
+            const int size = pending[0] < 0x80 ? 1 : NonASCIISequenceLength(pending[0]);
+            const auto wanted = static_cast<unsigned>(std::max(size, 1));
+            const auto count = std::min<std::size_t>(length, wanted > pendingSize ? wanted - pendingSize : 0);
+            std::memcpy(pending.data() + pendingSize, data, count);
+            pendingSize += static_cast<unsigned>(count);
+            data += count;
+            length -= count;
+            if (pendingSize < wanted && !flush) break;
+            int consumed = size;
+            int character = nonCharacter;
+            if (size == 1) character = pending[0];
+            else if (size > 1) {
+                auto sequence = pending;
+                std::fill(sequence.begin() + pendingSize, sequence.end(), 0);
+                character = DecodeNonASCIISequence(sequence.data(), consumed);
+            } else consumed = 1;
+            if (character == nonCharacter) {
+                sawError = true;
+                if (stopOnError) {
+                    pendingSize = 0;
+                    break;
+                }
+                character = replacementCharacter;
+            }
+            if (!std::exchange(stripUTF8Mark, false) || character != 0xFEFF)
+                AppendUTF16CodePoint(output, character);
+            pendingSize -= static_cast<unsigned>(consumed);
+            std::memmove(pending.data(), pending.data() + consumed, pendingSize);
+        }
+        if (flush) stripUTF8Mark = false;
+        return MakeString(output);
+    }
+
+    CodecSpec spec;
+    UTF16State utf16;
+    CJKState cjk;
+    std::array<std::uint8_t, 4> pending{};
+    unsigned pendingSize{};
+    bool stripUTF8Mark{};
+    bool sentReplacement{};
+};
+
 Vector<std::uint8_t> EncodeTextEncoding(const TextEncoding& encoding, StringView string, UnencodableHandling handling, bool normalize, const char* caller) {
     if (!encoding.name || !string.length) return {};
     auto codec = NewTextCodecFor(encoding.name);
     if (codec.kind == CodecKind::ICU) NotImplemented_nid_no_patch(caller);
+    const auto mode = handling == UnencodableHandling::Entities ? CodecHandling::Entities : CodecHandling::URLEncodedEntities;
     if (normalize) {
         auto normalized = _ZN3WTF13normalizedNFCENS_10StringViewE(string);
-        return EncodeWithCodec(codec, normalized.view, handling);
+        return EncodeWithCodec(codec, normalized.view, mode);
     }
-    return EncodeWithCodec(codec, string, handling);
+    return EncodeWithCodec(codec, string, mode);
 }
 
 const TextEncoding& CheckedEncoding(const TextEncoding* self) {
@@ -2288,6 +2389,14 @@ TextEncoding& CheckedMutableEncoding(TextEncoding* self) {
 }  // namespace
 
 extern "C" {
+
+void** APS5_VABI _ZN7WebCore12newTextCodecERKNS_12TextEncodingE(void** result, const TextEncoding* encoding) {
+    if (!result || !encoding || !encoding->name) throw std::invalid_argument("invalid text codec request");
+    const auto codec = NewTextCodecFor(encoding->name);
+    if (codec.kind == CodecKind::ICU) NotImplemented_nid_no_patch(__func__);
+    *result = new StreamingTextCodec(codec);
+    return result;
+}
 
 void APS5_VABI _ZN7WebCore12TextEncodingC1EPKc(TextEncoding* self, const char* name) {
     ConstructTextEncoding(CheckedMutableEncoding(self), name);

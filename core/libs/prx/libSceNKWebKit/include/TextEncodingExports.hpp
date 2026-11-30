@@ -10,6 +10,8 @@
 
 extern "C" {
 
+void** APS5_VABI _ZN7WebCore12newTextCodecERKNS_12TextEncodingE(void** result, const WebCore::TextEncoding* encoding);
+
 void APS5_VABI _ZN7WebCore12TextEncodingC1EPKc(WebCore::TextEncoding* self, const char* name);
 void APS5_VABI _ZN7WebCore12TextEncodingC2EPKc(WebCore::TextEncoding* self, const char* name);
 void APS5_VABI _ZN7WebCore12TextEncodingC1ERKN3WTF6StringE(WebCore::TextEncoding* self, const NKWebKit::WtfAbi::String* name);
