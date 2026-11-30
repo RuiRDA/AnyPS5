@@ -65,6 +65,16 @@ std::string Start(const MediaTime& time) {
     Require(json.compare(json.size() - suffix.size(), suffix.size(), suffix) == 0);
     const std::string object = json.substr(prefix.size(), json.size() - prefix.size() - suffix.size());
     Require(ToJSON(Rational(1, 2, Valid), time) == "{\"start\":" + Half + ",\"end\":" + object + "}");
+
+    auto value = _ZNK3WTF9MediaTime12toJSONObjectEv(&time);
+    Require(value->refCount == 1);
+    Require(value->valueType == NKWebKit::JsonAbi::ValueType::Object);
+    Require(value->order.size == (time.m_timeFlags & DoubleValue ? 1U : 4U));
+    NKWebKit::WtfAbi::StringBuilder output{String(), nullptr, nullptr, false, true, 0, true};
+    value->vptr->writeJSON(value.Get(), output);
+    String buffer(output.buffer);
+    Require(output.is8Bit && output.characters8 && output.length >= 0);
+    Require(std::string(reinterpret_cast<const char*>(output.characters8), static_cast<unsigned>(output.length)) == object);
     return object;
 }
 
@@ -107,6 +117,28 @@ void TestWholeRange() {
     Require(ToJSON(Double(2.5, Valid | DoubleValue), Double(-1, Valid | DoubleValue)) == "{\"start\":{\"value\":2.5},\"end\":{\"value\":-1}}");
 }
 
+void TestObjectStringProperty() {
+    auto time = Rational(0, 1, Valid | Indefinite);
+    auto object = _ZNK3WTF9MediaTime12toJSONObjectEv(&time);
+    const String key(_ZN3WTF10StringImpl6createEPKhj(reinterpret_cast<const unsigned char*>("value"), 5));
+    String value;
+    Require(_ZNK3WTF8JSONImpl10ObjectBase9getStringERKNS_6StringERS2_(object.Get(), key, value));
+    Require(std::string(static_cast<const char*>(value.impl->data), value.impl->length) == "NaN");
+    _ZN3WTF8JSONImpl10ObjectBase6removeERKNS_6StringE(object.Get(), key);
+    Require(object->order.size == 3);
+    Require(!_ZNK3WTF8JSONImpl10ObjectBase9getStringERKNS_6StringERS2_(object.Get(), key, value));
+}
+
+void TestNullObject() {
+    bool threw = false;
+    try {
+        _ZNK3WTF9MediaTime12toJSONObjectEv(nullptr);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    Require(threw);
+}
+
 void TestNullRange() {
     bool threw = false;
     try {
@@ -124,6 +156,8 @@ int main() {
     TestSpecialTimes();
     TestDoubleTimes();
     TestWholeRange();
+    TestObjectStringProperty();
+    TestNullObject();
     TestNullRange();
     return 0;
 }
