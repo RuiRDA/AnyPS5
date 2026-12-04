@@ -76,7 +76,7 @@ function matches(node, selector) {
     return node.tagName === selector.toUpperCase();
 }
 
-async function setup(t, name) {
+async function setup(t, name, savedLocale = null) {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     const elements = new Map([...html.matchAll(/<(\w+)[^>]+\bid="([^"]+)"[^>]*>/gu)].map(match => [
         match[2], new MockElement(match[1], /\shidden(?:\s|>)/u.test(match[0]))
@@ -110,7 +110,7 @@ async function setup(t, name) {
         navigator: {clipboard: {}},
         location: {hash: ''},
         history: {pushState() {}},
-        localStorage: {getItem() { return null; }, setItem() {}},
+        localStorage: {getItem() { return savedLocale; }, setItem() {}},
         setInterval: () => 0
     };
     for (const [key, value] of Object.entries(globals)) {
@@ -558,4 +558,25 @@ test('invalid imports and canceled resets preserve edited settings', async t => 
     await setImmediate();
     assert.equal(inputSetting(app, 'MouseDecayMs').value, '');
     assert.equal(app.get('preview').value, '');
+});
+
+test('search finds a translated control group with or without composed accents', async t => {
+    const app = await setup(t, 'localized-search', 'pt-BR');
+    const search = app.get('search');
+    const mappings = app.get('mappings');
+    const faceButton = mappings.querySelector('[data-action="Cross"]');
+    const leftStick = mappings.querySelector('[data-action="LeftStickLeft"]');
+    const rightStick = mappings.querySelector('[data-action="RightStickLeft"]');
+    for (const query of ['ANALÓGICO ESQUERDO', 'Analógico esquerdo'.normalize('NFD'), 'analogico esquerdo']) {
+        search.value = query;
+        search.dispatchEvent(new Event('input'));
+        assert.equal(leftStick.hidden, false, query);
+        assert.equal(rightStick.hidden, true, query);
+        assert.equal(faceButton.hidden, true, query);
+    }
+
+    search.value = 'KEY:Space';
+    search.dispatchEvent(new Event('input'));
+    assert.equal(faceButton.hidden, false);
+    assert.equal(leftStick.hidden, true);
 });

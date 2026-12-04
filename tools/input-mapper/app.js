@@ -3,7 +3,7 @@ import {exportableKeys} from './keys.js';
 import {captureKey} from './capture.js';
 import {controllerDestinations, mouseStickTargets, parseIni, sdlControllerButtons, serialize, settings as settingDefinitions, validate, validateSettings} from './validation.js';
 import {diagnostic, initialLocale, locales, translate} from './i18n.js';
-import {createDropdown} from './dropdown.js';
+import {createDropdown, normalizeSearch} from './dropdown.js';
 
 const byId = id => document.getElementById(id);
 let entries = [];
@@ -395,7 +395,8 @@ function render(focusEntry) {
 
 function filterActions() {
     const searchField = byId('search');
-    const search = searchField.value.trim().toLowerCase();
+    const search = searchField.value.trim();
+    const labelQuery = normalizeSearch(search);
     const focused = document.activeElement;
     const focusedAction = focused?.closest('.action');
     const inputActions = actionsForInput(search, entries);
@@ -410,8 +411,8 @@ function filterActions() {
     for (const section of document.querySelectorAll('.group')) {
         let matches = 0;
         for (const action of section.querySelectorAll('.action')) {
-            const label = `${section.dataset.group} ${groupLabel(section.dataset.group)} ${action.dataset.action}`.toLowerCase();
-            action.hidden = search ? !label.includes(search) && !inputActions.has(action.dataset.action) : section.dataset.group !== selectedGroup;
+            const label = normalizeSearch(`${section.dataset.group} ${groupLabel(section.dataset.group)} ${action.dataset.action}`);
+            action.hidden = search ? !label.includes(labelQuery) && !inputActions.has(action.dataset.action) : section.dataset.group !== selectedGroup;
             if (!action.hidden) matches++;
         }
         section.hidden = matches === 0;
