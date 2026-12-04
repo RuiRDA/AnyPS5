@@ -286,6 +286,8 @@ def run(build_dir, selected, targets_by_name, output_log=None, script_tests=(), 
         build_libs(build_dir)
     finally:
         phase_report("build libs", started)
+    print("Compiler cache statistics after building libs:", flush=True)
+    report_compiler_cache()
     indices = set()
     if script_tests or changed_wrappers:
         started = time.perf_counter()
@@ -323,7 +325,9 @@ def run(build_dir, selected, targets_by_name, output_log=None, script_tests=(), 
                     subprocess.run(["cmake", "--build", str(build_dir), "--parallel", "3", "--target", *batch], check=True)
             finally:
                 phase_report("build additional test owners", started, f"{len(additional)} targets in {len(batches)} batches")
-        report_compiler_cache()
+        if selected or additional:
+            print("Compiler cache statistics after building test targets:", flush=True)
+            report_compiler_cache()
         started = time.perf_counter()
         try:
             subprocess.run(["ctest", "--test-dir", str(build_dir), "--output-on-failure", "--timeout", "120",

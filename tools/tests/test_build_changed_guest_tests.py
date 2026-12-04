@@ -750,6 +750,25 @@ int main(int argc, char **argv) {
         self.assertEqual(len(commands), 1)
         self.assertEqual(selections, ["0,0,0,1\n"])
 
+    def test_compiler_cache_snapshot_precedes_selected_target_builds(self):
+        target = self.target("guest_pad_tests", source="core/libs/tests/Guest.cpp", fragment="libc.prx")
+        build = self.fixture([target])
+        calls = []
+        output = io.StringIO()
+
+        def fail_selected(cmd, **_):
+            calls.append(cmd)
+            if cmd[-1] == "guest_pad_tests":
+                raise subprocess.CalledProcessError(2, cmd)
+            return run_result()
+
+        with mock.patch.object(build_changed_guest_tests.subprocess, "run", side_effect=fail_selected), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = self.main(build, ["core/libs/tests/Guest.cpp"])
+        self.assertEqual(code, 1)
+        self.assertEqual([cmd[0] for cmd in calls], ["cmake", "ccache", "cmake"])
+        self.assertIn("Compiler cache statistics after building libs:", output.getvalue())
+
     def test_reports_every_phase_even_when_ctest_fails(self):
         build = self.fixture([self.target("guest_pad_tests", source="core/libs/tests/Guest.cpp", fragment="libc.prx")])
         listing = json.dumps({"tests": [{"name": "guest_pad", "command": ["C:/b/tests/guest_pad_tests.exe"]}]})
