@@ -91,10 +91,12 @@ class CheckCompilePrepareTests(CheckCompileFixture):
     def test_prepare_builds_every_object_output_once(self):
         source = self.source("unit.cpp")
         entry = {"directory": str(self.build), "file": str(source), "output": "unit.o"}
+        absolute_entry = dict(entry, output=str(self.build / "unit.o"))
         with patch.object(check_compile, "ninja_for_build", return_value="ninja"), \
                 patch.object(check_compile.subprocess, "run") as run:
             run.return_value = subprocess.CompletedProcess([], 0, "", "")
-            self.assertTrue(check_compile.prepare_objects(self.build, [(source, "unit.cpp", self.build, [entry, entry])]))
+            tasks = [(source, "unit.cpp", self.build, [entry, absolute_entry])]
+            self.assertTrue(check_compile.prepare_objects(self.build, tasks))
         self.assertEqual(run.call_args.args[0], ["ninja", "-C", str(self.build), "unit.o"])
 
     def test_prepare_reports_a_failed_ninja_run(self):
